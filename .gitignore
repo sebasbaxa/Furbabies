@@ -1,0 +1,34 @@
+# Repo-root ignores. `frontend/.gitignore` still governs the app subtree — its
+# rules are anchored to that directory, so they keep working from here.
+
+# Dependencies and build output (belt and braces)
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# TypeScript
+*.tsbuildinfo
