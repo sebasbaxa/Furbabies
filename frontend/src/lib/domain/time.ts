@@ -10,8 +10,22 @@
  * module changes.
  */
 
-import { format, formatDistanceStrict, parseISO } from "date-fns";
+import { format, formatDistanceStrict } from "date-fns";
 import type { DateOnly, ISODateTime, TimeOnly, Weekday } from "@/lib/types";
+
+/**
+ * Parse one of our ISO timestamps.
+ *
+ * Deliberately not `date-fns/parseISO`: version 4.4.0 ships type declarations
+ * for CommonJS only (250 `.d.cts` files against 162 `.d.ts`), so `parseISO` and
+ * ~87 other functions fail to typecheck under ESM resolution. Every timestamp in
+ * the domain is a full ISO 8601 UTC string by contract — see `ISODateTime` — and
+ * the language spec requires `Date` to parse exactly that format, so this is a
+ * faithful substitute rather than a workaround.
+ */
+function parseInstant(value: ISODateTime | Date): Date {
+  return typeof value === "string" ? new Date(value) : value;
+}
 
 /** The shop's calendar day for a given instant (defaults to now). */
 export function todayDateOnly(now: Date = new Date()): DateOnly {
@@ -20,7 +34,7 @@ export function todayDateOnly(now: Date = new Date()): DateOnly {
 
 /** Local calendar day of an instant. Not `toISOString()` — that would use UTC. */
 export function toDateOnly(date: Date | ISODateTime): DateOnly {
-  const d = typeof date === "string" ? parseISO(date) : date;
+  const d = parseInstant(date);
   return format(d, "yyyy-MM-dd");
 }
 
@@ -63,7 +77,7 @@ export function isSameDay(a: ISODateTime | Date, b: DateOnly): boolean {
 
 /** Minutes since local midnight — used to position calendar blocks. */
 export function minutesSinceMidnight(instant: ISODateTime | Date): number {
-  const d = typeof instant === "string" ? parseISO(instant) : instant;
+  const d = parseInstant(instant);
   return d.getHours() * 60 + d.getMinutes();
 }
 
@@ -76,7 +90,7 @@ export function toISO(date: Date): ISODateTime {
 // ---------------------------------------------------------------------------
 
 export function formatTime(instant: ISODateTime | Date): string {
-  const d = typeof instant === "string" ? parseISO(instant) : instant;
+  const d = parseInstant(instant);
   return format(d, "h:mm a");
 }
 
@@ -91,7 +105,7 @@ export function formatDayLong(day: DateOnly | Date): string {
 }
 
 export function formatDateTime(instant: ISODateTime | Date): string {
-  const d = typeof instant === "string" ? parseISO(instant) : instant;
+  const d = parseInstant(instant);
   return format(d, "d MMM yyyy, h:mm a");
 }
 
@@ -132,13 +146,13 @@ export function formatDuration(minutes: number): string {
 export function formatElapsed(since: ISODateTime, now: Date = new Date()): string {
   const minutes = Math.max(
     0,
-    Math.round((now.getTime() - parseISO(since).getTime()) / 60_000),
+    Math.round((now.getTime() - parseInstant(since).getTime()) / 60_000),
   );
   return formatDuration(minutes);
 }
 
 export function formatDistanceToNow(instant: ISODateTime): string {
-  return formatDistanceStrict(parseISO(instant), new Date(), { addSuffix: true });
+  return formatDistanceStrict(parseInstant(instant), new Date(), { addSuffix: true });
 }
 
 /** Cents → "$48.00". Money is always minor units in the domain. */
