@@ -1,6 +1,11 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { BookingStatus, InvoiceStatus, SubscriptionStatus } from "@/lib/types";
+import type {
+  BookingStatus,
+  BookingType,
+  InvoiceStatus,
+  SubscriptionStatus,
+} from "@furbabies/shared";
 
 /**
  * Tone maps onto the semantic colour tokens added in `globals.css`, so badges
@@ -100,10 +105,13 @@ export function SubscriptionStatusBadge({ status }: { status: SubscriptionStatus
 // Booking type
 // ---------------------------------------------------------------------------
 
-export function BookingTypeBadge({ type }: { type: "DAYCARE" | "GROOMING" }) {
-  return (
-    <ToneBadge tone={type === "DAYCARE" ? "info" : "neutral"}>
-      {type === "DAYCARE" ? "Daycare" : "Grooming"}
-    </ToneBadge>
-  );
+const BOOKING_TYPE: Record<BookingType, { label: string; tone: Tone }> = {
+  DAYCARE: { label: "Daycare", tone: "info" },
+  GROOMING: { label: "Grooming", tone: "neutral" },
+  BOARDING: { label: "Boarding", tone: "warning" },
+};
+
+export function BookingTypeBadge({ type }: { type: BookingType }) {
+  const { label, tone } = BOOKING_TYPE[type];
+  return <ToneBadge tone={tone}>{label}</ToneBadge>;
 }

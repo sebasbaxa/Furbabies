@@ -10,7 +10,7 @@
  *     a real UI change from noise.
  *
  * Generation deliberately respects the availability rules in
- * `src/lib/availability/*` — grooming appointments are packed sequentially per
+ * `@furbabies/shared` — grooming appointments are packed sequentially per
  * groomer with buffers, and daycare days stop at configured capacity. Otherwise
  * the seeded data would contradict the engine reading it back.
  */
@@ -37,7 +37,7 @@ import type {
   Subscription,
   Vaccination,
   Weekday,
-} from "@/lib/types";
+} from "@furbabies/shared";
 import { createRandom, type Random } from "./seed";
 import {
   addDays,
@@ -48,9 +48,12 @@ import {
   todayDateOnly,
   weekdayOf,
 } from "@/lib/domain/time";
-import { resolveServiceDuration, resolveServicePrice } from "@/lib/domain/pricing";
-import { PLAY_GROUP_OF } from "@/lib/availability/daycare";
-import { BUFFER_MIN } from "@/lib/availability/grooming";
+import {
+  BUFFER_MIN,
+  PLAY_GROUP_OF,
+  resolveServiceDuration,
+  resolveServicePrice,
+} from "@furbabies/shared";
 
 const TODAY = todayDateOnly();
 
@@ -976,7 +979,7 @@ function buildBookings(rng: Random, dogs: Dog[], memberships: MembershipMap) {
           customerId: dog.customerId,
           dogId: dog.id,
           serviceId: service.id,
-          resourceId: groomer.id,
+          groomerId: groomer.id,
           startsAt: toISO(start),
           endsAt: toISO(end),
           status,

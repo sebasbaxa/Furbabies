@@ -1,9 +1,8 @@
 /**
- * Domain types for Furbabies.
+ * Domain types for Furbabies — the contract between the API and the web app.
  *
- * Mirrors the model in `docs/PLAN.md` §3. This is the single source of truth for
- * the UI — the mock layer produces these shapes and the real API will too, so
- * screens never need to change when the backend lands.
+ * Mirrors the model in `docs/PLAN.md` §3, extended for boarding. Both sides
+ * import these, so a schema change breaks the build rather than production.
  *
  * Timestamp convention: every absolute instant is an ISO 8601 UTC string.
  * Calendar days (which are shop-local concepts, not instants) are `YYYY-MM-DD`.
@@ -85,8 +84,9 @@ export interface EmergencyContact {
 // ---------------------------------------------------------------------------
 
 /**
- * Size drives three separate things: daycare play-group capacity, grooming
- * duration, and grooming price. Keep it coarse — staff have to eyeball it.
+ * Size drives four things: daycare play-group capacity, grooming duration,
+ * grooming price, and which kennels a dog can board in. Keep it coarse — staff
+ * have to eyeball it.
  */
 export type SizeGroup = "SMALL" | "MEDIUM" | "LARGE" | "GIANT";
 
@@ -130,7 +130,7 @@ export interface Dog {
 // Services & scheduling configuration
 // ---------------------------------------------------------------------------
 
-export type ServiceCategory = "DAYCARE" | "GROOMING";
+export type ServiceCategory = "DAYCARE" | "GROOMING" | "BOARDING";
 
 export interface Service {
   id: string;
@@ -139,8 +139,12 @@ export interface Service {
   description: string;
   /** Grooming only — minutes, resolved per dog size. */
   durationBySize?: Record<SizeGroup, number>;
+  /**
+   * Daycare and grooming: price for the visit.
+   * **Boarding: price per night** — multiply by nights at booking time.
+   */
   priceBySize: Record<SizeGroup, Cents>;
-  /** True for grooming: needs a specific groomer assigned. */
+  /** True for grooming (a groomer) and boarding (a kennel). */
   requiresResource: boolean;
   /** Daycare only — how many credits one booking consumes (half-day = 0.5). */
   creditCost?: number;
@@ -186,15 +190,28 @@ export interface BusinessHours {
   isClosed: boolean;
 }
 
+/**
+ * A boarding run or suite. Unlike daycare capacity — which is just a count —
+ * kennels are discrete and assignable: staff need to know which run a dog is in.
+ */
+export interface Kennel {
+  id: string;
+  name: string;
+  /** Largest dog the run comfortably takes. */
+  sizeClass: SizeGroup;
+  notes?: string;
+  isActive: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // Bookings
 // ---------------------------------------------------------------------------
 
-export type BookingType = "DAYCARE" | "GROOMING";
+export type BookingType = "DAYCARE" | "GROOMING" | "BOARDING";
 
 /**
- * Full lifecycle per `docs/PLAN.md` §4. Both booking types share it — only the
- * availability query differs between them.
+ * Full lifecycle per `docs/PLAN.md` §4. All three booking types share it — only
+ * the availability question differs between them.
  */
 export type BookingStatus =
   | "REQUESTED"
@@ -221,8 +238,17 @@ export interface Booking {
   customerId: string;
   dogId: string;
   serviceId: string;
-  /** Assigned groomer. Null for daycare — capacity-based, no resource. */
-  resourceId?: string;
+  /**
+   * Assigned groomer — grooming only.
+   *
+   * Deliberately not a single generic `resourceId`: with both groomers and
+   * kennels in play, one polymorphic column stops being honest and makes the
+   * overlap constraints impossible to express per resource kind.
+   */
+  groomerId?: string;
+  /** Assigned run — boarding only. */
+  kennelId?: string;
+  /** Boarding spans nights; daycare and grooming start and end the same day. */
   startsAt: ISODateTime;
   endsAt: ISODateTime;
   status: BookingStatus;
@@ -280,7 +306,7 @@ export interface Plan {
   rolloverPolicy: RolloverPolicy;
   /** Max credits carried into the next period when policy is CAPPED. */
   rolloverCap?: number;
-  /** Discount applied to anything not covered by credits (e.g. grooming). */
+  /** Discount applied to anything not covered by credits (grooming, boarding). */
   discountPct: number;
   perks: string[];
   isActive: boolean;
@@ -321,9 +347,9 @@ export type CreditReason =
   | "MANUAL_ADJUSTMENT";
 
 /**
- * Append-only. Balance is the sum of `delta` over non-expired entries — never a
- * stored number (see `docs/PLAN.md` §3). Gives a free audit trail and stays
- * correct under concurrent bookings.
+ * Append-only. Balance is the sum of undrained, unexpired lots — never a stored
+ * number (see `domain/credits.ts`). Gives a free audit trail and stays correct
+ * under concurrent bookings.
  */
 export interface CreditLedgerEntry {
   id: string;
@@ -385,6 +411,7 @@ export interface BookingDetail {
   customer: CustomerProfile;
   service: Service;
   groomer?: StaffProfile;
+  kennel?: Kennel;
   attendance?: Attendance;
 }
 
@@ -403,4 +430,14 @@ export interface GroomingSlot {
   groomerId: string;
   groomerName: string;
   durationMin: number;
+}
+
+/** A run that is free for the whole of a requested stay. */
+export interface KennelAvailability {
+  kennelId: string;
+  kennelName: string;
+  sizeClass: SizeGroup;
+  checkIn: DateOnly;
+  checkOut: DateOnly;
+  nights: number;
 }

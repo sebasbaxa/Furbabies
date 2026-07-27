@@ -2,12 +2,13 @@
  * Daycare availability — the capacity-based model (`docs/PLAN.md` §2).
  *
  * The unit of booking is a *day*, not a time slot, and the constraint is how
- * many dogs are on site, segmented by play group. There is no resource to
+ * many dogs are in the yard, segmented by play group. There is no resource to
  * assign; the only question is whether there's room.
  *
- * Pure functions over domain types so they move to the server unchanged once the
- * real API exists — at which point the count becomes a locked read inside the
- * booking transaction (§8.1).
+ * Pure functions over domain types. The API calls these inside the booking
+ * transaction, *after* taking an advisory lock, to re-check capacity before
+ * inserting (§8.1) — a count can't be expressed as a database constraint the
+ * way an interval overlap can.
  */
 
 import type {
@@ -19,8 +20,8 @@ import type {
   DaycareAvailability,
   Dog,
   SizeGroup,
-} from "@/lib/types";
-import { addDays, toDateOnly, weekdayOf } from "@/lib/domain/time";
+} from "../types.js";
+import { addDays, toDateOnly, weekdayOf } from "../time.js";
 
 /**
  * Statuses that occupy a spot. Cancellations and no-shows free the space;
@@ -34,23 +35,25 @@ export const OCCUPYING_STATUSES: BookingStatus[] = [
   "COMPLETED",
 ];
 
-export const ALL_SIZE_GROUPS: SizeGroup[] = [
-  "SMALL",
-  "MEDIUM",
-  "LARGE",
-  "GIANT",
-];
+export const ALL_SIZE_GROUPS: SizeGroup[] = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
+
+export type PlayGroup = "SMALL_DOGS" | "BIG_DOGS";
 
 /**
  * Play groups share capacity: small dogs run with mediums, larges with giants.
  * Capacity is configured per size group but counted per play group, which is
  * what actually constrains the yard.
  */
-export const PLAY_GROUP_OF: Record<SizeGroup, "SMALL_DOGS" | "BIG_DOGS"> = {
+export const PLAY_GROUP_OF: Record<SizeGroup, PlayGroup> = {
   SMALL: "SMALL_DOGS",
   MEDIUM: "SMALL_DOGS",
   LARGE: "BIG_DOGS",
   GIANT: "BIG_DOGS",
+};
+
+export const PLAY_GROUP_LABELS: Record<PlayGroup, string> = {
+  SMALL_DOGS: "Small dogs",
+  BIG_DOGS: "Big dogs",
 };
 
 export interface DaycareAvailabilityInput {
@@ -66,8 +69,7 @@ export interface DaycareAvailabilityInput {
 export function getDaycareAvailability(
   input: DaycareAvailabilityInput,
 ): DaycareAvailability {
-  const { date, sizeGroup, capacityRules, bookings, dogsById, blackouts = [] } =
-    input;
+  const { date, sizeGroup, capacityRules, bookings, dogsById, blackouts = [] } = input;
 
   const isClosed = blackouts.some((b) => b.date === date);
   const capacity = capacityForGroup(capacityRules, date, sizeGroup);
@@ -93,20 +95,19 @@ function capacityForGroup(
   const playGroup = PLAY_GROUP_OF[sizeGroup];
 
   return rules
-    .filter(
-      (r) => r.weekday === weekday && PLAY_GROUP_OF[r.sizeGroup] === playGroup,
-    )
+    .filter((r) => r.weekday === weekday && PLAY_GROUP_OF[r.sizeGroup] === playGroup)
     .reduce((sum, r) => sum + r.maxDogs, 0);
 }
 
 /**
  * Dogs occupying the play group that day.
  *
- * Two things matter here. Only DAYCARE bookings count — a dog in for a groom
- * isn't in the yard. And the count is deduplicated by dog, so a dog with both a
- * daycare day and a groom appointment is counted once (`docs/PLAN.md` §8.7).
+ * Two things matter here. **Only DAYCARE bookings count** — a dog in for a groom
+ * isn't in the yard, and neither is a boarder unless daycare was bought
+ * separately (`docs/PLAN.md` §8.7). And the count is deduplicated by dog, so a
+ * dog with both a daycare day and a groom appointment is counted once.
  */
-function countBookedInPlayGroup(opts: {
+export function countBookedInPlayGroup(opts: {
   date: DateOnly;
   sizeGroup: SizeGroup;
   bookings: Booking[];
@@ -155,8 +156,3 @@ export function getDayOccupancy(opts: {
     getDaycareAvailability({ ...opts, sizeGroup }),
   );
 }
-
-export const PLAY_GROUP_LABELS: Record<"SMALL_DOGS" | "BIG_DOGS", string> = {
-  SMALL_DOGS: "Small dogs",
-  BIG_DOGS: "Big dogs",
-};

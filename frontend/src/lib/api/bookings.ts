@@ -7,7 +7,7 @@ import type {
   DaycareAvailability,
   ISODateTime,
   PaymentSource,
-} from "@/lib/types";
+} from "@furbabies/shared";
 import { store } from "@/lib/mock/store";
 import {
   services as serviceFixtures,
@@ -15,7 +15,7 @@ import {
   capacityRules,
   blackouts,
 } from "@/lib/mock/fixtures";
-import { getDayOccupancy } from "@/lib/availability/daycare";
+import { getDayOccupancy } from "@furbabies/shared";
 import { toDateOnly, todayDateOnly } from "@/lib/domain/time";
 import { NotFoundError, respond, respondFast } from "./_client";
 
@@ -31,8 +31,8 @@ function toDetail(booking: Booking): BookingDetail | undefined {
     dog,
     customer,
     service,
-    groomer: booking.resourceId
-      ? staffFixtures.find((s) => s.id === booking.resourceId)
+    groomer: booking.groomerId
+      ? staffFixtures.find((s) => s.id === booking.groomerId)
       : undefined,
     attendance: store.data.attendance.find((a) => a.bookingId === booking.id),
   };
@@ -61,7 +61,7 @@ function matches(booking: Booking, filter: BookingFilter): boolean {
   }
   if (filter.customerId && booking.customerId !== filter.customerId) return false;
   if (filter.dogId && booking.dogId !== filter.dogId) return false;
-  if (filter.groomerId && booking.resourceId !== filter.groomerId) return false;
+  if (filter.groomerId && booking.groomerId !== filter.groomerId) return false;
   if (filter.type && booking.type !== filter.type) return false;
   if (filter.statuses && !filter.statuses.includes(booking.status)) return false;
 
@@ -151,7 +151,7 @@ export interface CreateBookingInput {
   customerId: string;
   dogId: string;
   serviceId: string;
-  resourceId?: string;
+  groomerId?: string;
   startsAt: ISODateTime;
   endsAt: ISODateTime;
   priceSnapshot: number;

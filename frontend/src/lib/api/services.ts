@@ -1,4 +1,4 @@
-import type { AddOn, Service, ServiceCategory } from "@/lib/types";
+import type { AddOn, Service, ServiceCategory } from "@furbabies/shared";
 import {
   addOns as addOnFixtures,
   businessHours as businessHoursFixture,

@@ -15,7 +15,7 @@ import { useApi } from "@/hooks/use-api";
 import { DEMO_CUSTOMER_ID, getCustomerSummary } from "@/lib/api/customers";
 import { getCreditSummary } from "@/lib/api/billing";
 import { listBookingDetails } from "@/lib/api/bookings";
-import { dogsNeedingBoosters } from "@/lib/domain/vaccinations";
+import { dogsNeedingBoosters } from "@furbabies/shared";
 import {
   formatDayShort,
   formatRelativeDay,

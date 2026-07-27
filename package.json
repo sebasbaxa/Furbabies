@@ -1,0 +1,34 @@
+{
+  "name": "furbabies",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Daycare, boarding and grooming management for Furbabies.",
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "build": "npm run build -w @furbabies/shared && npm run build -w @furbabies/backend && npm run build -w @furbabies/frontend",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "dev": "npm run dev -w @furbabies/backend",
+    "dev:web": "npm run dev -w @furbabies/frontend",
+    "dev:shared": "npm run dev -w @furbabies/shared",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v && docker compose up -d",
+    "db:migrate": "npm run db:migrate -w @furbabies/backend",
+    "db:seed": "npm run db:seed -w @furbabies/backend",
+    "db:studio": "npm run db:studio -w @furbabies/backend"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "typescript-eslint": "^8.65.0"
+  }
+}

@@ -19,9 +19,9 @@ import type {
   Dog,
   ISODateTime,
   PaymentSource,
-} from "@/lib/types";
+} from "@furbabies/shared";
 import { buildFixtures, services, type FixtureData } from "./fixtures";
-import { evaluateCancellation } from "@/lib/domain/policy";
+import { evaluateCancellation } from "@furbabies/shared";
 import { toDateOnly } from "@/lib/domain/time";
 
 type Listener = () => void;
@@ -58,7 +58,7 @@ class MockStore {
     customerId: string;
     dogId: string;
     serviceId: string;
-    resourceId?: string;
+    groomerId?: string;
     startsAt: ISODateTime;
     endsAt: ISODateTime;
     priceSnapshot: number;
@@ -76,7 +76,7 @@ class MockStore {
       customerId: input.customerId,
       dogId: input.dogId,
       serviceId: input.serviceId,
-      resourceId: input.resourceId,
+      groomerId: input.groomerId,
       startsAt: input.startsAt,
       endsAt: input.endsAt,
       status: "CONFIRMED",

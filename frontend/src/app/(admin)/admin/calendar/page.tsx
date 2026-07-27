@@ -21,7 +21,7 @@ import {
   weekdayOf,
 } from "@/lib/domain/time";
 import { cn } from "@/lib/utils";
-import type { BookingDetail, Shift, StaffProfile } from "@/lib/types";
+import type { BookingDetail, Shift, StaffProfile } from "@furbabies/shared";
 
 /** Vertical scale: pixels per minute. */
 const PX_PER_MIN = 1.1;
@@ -165,7 +165,7 @@ function Timeline({
           ? minutesSinceMidnight(atTime(date, shift.endTime))
           : endMin;
 
-        const mine = bookings.filter((b) => b.booking.resourceId === groomer.id);
+        const mine = bookings.filter((b) => b.booking.groomerId === groomer.id);
 
         return (
           <div key={groomer.id} className="min-w-0 flex-1 border-r last:border-r-0">

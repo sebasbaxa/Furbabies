@@ -5,7 +5,7 @@ import type {
   Payment,
   Plan,
   Subscription,
-} from "@/lib/types";
+} from "@furbabies/shared";
 import { store } from "@/lib/mock/store";
 import { creditPacks, plans as planFixtures } from "@/lib/mock/fixtures";
 import {
@@ -14,7 +14,7 @@ import {
   creditBalanceBySource,
   creditsExpiringWithin,
   type CreditLot,
-} from "@/lib/domain/credits";
+} from "@furbabies/shared";
 import { respond } from "./_client";
 
 export async function listPlans(): Promise<Plan[]> {

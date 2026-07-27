@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { DogAvatar } from "./dog-avatar";
 import { VaccinationBadge } from "./vaccination-badge";
-import { SIZE_LABELS } from "@/lib/domain/pricing";
+import { SIZE_LABELS } from "@furbabies/shared";
 import { cn } from "@/lib/utils";
-import type { Dog } from "@/lib/types";
+import type { Dog } from "@furbabies/shared";
 
 export function dogAgeLabel(dog: Dog): string {
   const dob = new Date(dog.dateOfBirth);

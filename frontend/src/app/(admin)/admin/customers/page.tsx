@@ -21,8 +21,8 @@ import { VaccinationBadge } from "@/components/domain/vaccination-badge";
 import { useApi } from "@/hooks/use-api";
 import { listCustomers } from "@/lib/api/customers";
 import { listAllDogs } from "@/lib/api/dogs";
-import { dogsNeedingBoosters } from "@/lib/domain/vaccinations";
-import { SIZE_LABELS } from "@/lib/domain/pricing";
+import { dogsNeedingBoosters } from "@furbabies/shared";
+import { SIZE_LABELS } from "@furbabies/shared";
 
 export default function AdminCustomersPage() {
   const [query, setQuery] = useState("");

@@ -21,13 +21,28 @@ env:
 
 jobs:
   verify:
-    name: Typecheck, lint and build
+    name: Typecheck, lint, test and build
     runs-on: ubuntu-latest
 
-    defaults:
-      run:
-        # The app is a subdirectory; docs/ lives at the repo root.
-        working-directory: frontend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: furbabies
+          POSTGRES_PASSWORD: furbabies
+          POSTGRES_DB: furbabies
+        ports:
+          - 5432:5432
+        # Migrations run as soon as the job starts, so wait for real readiness
+        # rather than for the container merely existing.
+        options: >-
+          --health-cmd "pg_isready -U furbabies -d furbabies"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://furbabies:furbabies@localhost:5432/furbabies?schema=public
 
     steps:
       - uses: actions/checkout@v4
@@ -37,25 +52,57 @@ jobs:
           # Matches local development. Next 16 requires >= 20.9.
           node-version: "24"
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: package-lock.json
 
+      # One install for every workspace.
       - name: Install dependencies
         run: npm ci
 
-      # Cheap checks first so an obvious failure doesn't wait on a build.
+      # The web app and the API both import the built output, so this comes
+      # first or nothing else resolves.
+      - name: Build shared package
+        run: npm run build -w @furbabies/shared
+
+      - name: Generate Prisma client
+        run: npm run db:generate -w @furbabies/backend
+
+      - name: Apply migrations
+        run: npm run db:deploy -w @furbabies/backend
+
+      # Cheap checks before the expensive ones.
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck --workspaces --if-present
 
       - name: Lint
-        run: npx eslint src --max-warnings=0
+        run: npm run lint --workspaces --if-present
+
+      # Migrations were applied above, so comparing the schema file against the
+      # live database proves the two agree. Deliberately not the
+      # `--from-migrations --shadow-database-url` form: that replays migrations
+      # into the URL it is given and would reset the database it points at.
+      - name: Verify schema and migrations agree
+        working-directory: backend
+        run: |
+          npx prisma validate
+          npx prisma migrate diff \
+            --from-schema-datamodel prisma/schema.prisma \
+            --to-schema-datasource prisma/schema.prisma \
+            --exit-code
+
+      # Integration tests create and migrate their own furbabies_test database.
+      - name: Test
+        run: npm run test --workspaces --if-present
+
+      - name: Seed smoke test
+        run: npm run db:seed -w @furbabies/backend
 
       - name: Restore Next.js build cache
         uses: actions/cache@v4
         with:
           path: frontend/.next/cache
-          key: ${{ runner.os }}-next-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/src/**/*.[jt]s', 'frontend/src/**/*.[jt]sx') }}
+          key: ${{ runner.os }}-next-${{ hashFiles('package-lock.json') }}-${{ hashFiles('frontend/src/**/*.[jt]s', 'frontend/src/**/*.[jt]sx') }}
           restore-keys: |
-            ${{ runner.os }}-next-${{ hashFiles('frontend/package-lock.json') }}-
+            ${{ runner.os }}-next-${{ hashFiles('package-lock.json') }}-
 
       - name: Build
-        run: npm run build
+        run: npm run build -w @furbabies/backend && npm run build -w @furbabies/frontend

@@ -1,4 +1,4 @@
-import type { Dog } from "@/lib/types";
+import type { Dog } from "@furbabies/shared";
 import { store } from "@/lib/mock/store";
 import { NotFoundError, respond, respondFast } from "./_client";
 

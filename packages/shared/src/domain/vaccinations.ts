@@ -6,10 +6,13 @@
  * booking three weeks out, and a dog that looks expired now may have been fine
  * for a visit last month. Every check therefore takes the date it is being
  * asked about.
+ *
+ * Shared because the API must *enforce* this and the web app wants to *preview*
+ * it. Two implementations would drift, and the drift would let a dog through.
  */
 
-import type { DateOnly, Dog, Vaccination, VaccinationType } from "@/lib/types";
-import { addDays, daysBetween, todayDateOnly } from "./time";
+import type { DateOnly, Dog, Vaccination, VaccinationType } from "../types.js";
+import { addDays, daysBetween, todayDateOnly } from "../time.js";
 
 /** Required to attend. Canine flu is recommended but not gating. */
 export const REQUIRED_VACCINATIONS: VaccinationType[] = [
@@ -86,13 +89,7 @@ export function checkVaccination(
     status = "VALID";
   }
 
-  return {
-    type,
-    status,
-    required,
-    expiresOn: record.expiresOn,
-    daysUntilExpiry,
-  };
+  return { type, status, required, expiresOn: record.expiresOn, daysUntilExpiry };
 }
 
 /** Full compliance picture for a dog on a given service date. */
@@ -109,21 +106,31 @@ export function checkDogCompliance(
       (c.status === "MISSING" || c.status === "EXPIRED_ON_SERVICE_DATE"),
   );
   const warnings = checks.filter(
-    (c) =>
-      c.status === "EXPIRING_SOON" || (!c.required && c.status === "MISSING"),
+    (c) => c.status === "EXPIRING_SOON" || (!c.required && c.status === "MISSING"),
   );
 
-  return {
-    isCompliant: blocking.length === 0,
-    checks,
-    blocking,
-    warnings,
-  };
+  return { isCompliant: blocking.length === 0, checks, blocking, warnings };
 }
 
 /** Convenience gate for the booking flow and check-in. */
 export function canAttendOn(dog: Dog, serviceDate: DateOnly): boolean {
   return checkDogCompliance(dog, serviceDate).isCompliant;
+}
+
+/**
+ * A boarding stay spans nights, so compliance has to hold for the *whole*
+ * range — a dog whose rabies lapses mid-stay cannot be admitted for it.
+ * Returns the first non-compliant day, or undefined if the stay is clear.
+ */
+export function firstNonCompliantDay(
+  dog: Dog,
+  checkIn: DateOnly,
+  checkOut: DateOnly,
+): DateOnly | undefined {
+  for (let day = checkIn; day <= checkOut; day = addDays(day, 1)) {
+    if (!checkDogCompliance(dog, day).isCompliant) return day;
+  }
+  return undefined;
 }
 
 /**
@@ -149,9 +156,7 @@ export function overallVaccinationStatus(
   );
 }
 
-/**
- * Dogs whose paperwork lapses within the window — the list the front desk chases.
- */
+/** Dogs whose paperwork lapses within the window — the front desk's chase list. */
 export function dogsNeedingBoosters(
   dogs: Dog[],
   withinDays: number = EXPIRY_WARNING_DAYS,
@@ -159,8 +164,7 @@ export function dogsNeedingBoosters(
   const horizon = addDays(todayDateOnly(), withinDays);
   return dogs.filter((dog) => {
     if (!dog.isActive) return false;
-    const status = overallVaccinationStatus(dog, horizon);
-    return status !== "VALID";
+    return overallVaccinationStatus(dog, horizon) !== "VALID";
   });
 }
 

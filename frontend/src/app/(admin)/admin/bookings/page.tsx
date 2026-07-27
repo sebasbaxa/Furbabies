@@ -37,7 +37,7 @@ import {
   formatTime,
   todayDateOnly,
 } from "@/lib/domain/time";
-import type { BookingType } from "@/lib/types";
+import type { BookingType } from "@furbabies/shared";
 
 export default function AdminBookingsPage() {
   const [date, setDate] = useState(todayDateOnly());

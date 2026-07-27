@@ -1,0 +1,597 @@
+// Furbabies data model.
+//
+// Maps one-to-one onto `@furbabies/shared` types. Conventions that matter:
+//
+//  * Money is `Int` cents everywhere. Never a float — see the `Cents` type.
+//  * Instants are `timestamptz`; calendar days are `date` (`docs/PLAN.md` §8.2).
+//  * Dogs and customers are soft-deleted only (§8.8) — history and incident
+//    records have to survive.
+//  * The credit ledger is append-only; the balance is derived by replaying it
+//    (`domain/credits.ts`). A trigger in the migration enforces that.
+//
+// Overlap safety for groomers and kennels is expressed as Postgres EXCLUDE
+// constraints, added by raw SQL in the migrations since Prisma cannot model
+// them. See `migrations/*_booking_overlap_constraints`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  OWNER
+  ADMIN
+  STAFF
+  CUSTOMER
+}
+
+enum SizeGroup {
+  SMALL
+  MEDIUM
+  LARGE
+  GIANT
+}
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+enum GroomerSkill {
+  BATH
+  FULL_GROOM
+  HAND_STRIP
+  DOODLE_COAT
+  NAILS
+  PUPPY
+}
+
+enum VaccinationType {
+  RABIES
+  DHPP
+  BORDETELLA
+  CANINE_FLU
+}
+
+enum ServiceCategory {
+  DAYCARE
+  GROOMING
+  BOARDING
+}
+
+enum BookingType {
+  DAYCARE
+  GROOMING
+  BOARDING
+}
+
+enum BookingStatus {
+  REQUESTED
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  WAITLISTED
+}
+
+enum BookingSource {
+  CUSTOMER_PORTAL
+  ADMIN
+  PHONE
+  WALK_IN
+}
+
+enum PaymentSource {
+  SUBSCRIPTION_CREDIT
+  PACK_CREDIT
+  CARD
+  PAY_AT_PICKUP
+}
+
+enum PlanInterval {
+  MONTHLY
+  ANNUAL
+}
+
+enum RolloverPolicy {
+  NONE
+  CAPPED
+  UNLIMITED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  PAUSED
+  TRIALING
+}
+
+enum CreditReason {
+  PLAN_RENEWAL
+  PACK_PURCHASE
+  BOOKING_CONSUMED
+  BOOKING_REFUNDED
+  EXPIRED
+  MANUAL_ADJUSTMENT
+}
+
+enum CreditSourceType {
+  SUBSCRIPTION
+  PACK
+  BOOKING
+  ADMIN
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CARD
+  CASH
+  TERMINAL
+  CREDIT
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum WaitlistStatus {
+  WAITING
+  OFFERED
+  CONVERTED
+  EXPIRED
+}
+
+// ---------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  role      Role     @default(CUSTOMER)
+  avatarUrl String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  customer CustomerProfile?
+  staff    StaffProfile?
+
+  @@map("users")
+}
+
+model CustomerProfile {
+  id               String    @id @default(cuid())
+  userId           String    @unique
+  name             String
+  email            String
+  phone            String
+  address          String?
+  stripeCustomerId String?   @unique
+  waiverSignedAt   DateTime? @db.Timestamptz(3)
+  joinedAt         DateTime  @default(now()) @db.Timestamptz(3)
+  notes            String?
+  /// Soft delete — never remove a customer with history.
+  isActive         Boolean   @default(true)
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dogs          Dog[]
+  bookings      Booking[]
+  subscriptions Subscription[]
+  ledger        CreditLedgerEntry[]
+  invoices      Invoice[]
+  payments      Payment[]
+  waitlist      WaitlistEntry[]
+
+  @@index([name])
+  @@map("customer_profiles")
+}
+
+model StaffProfile {
+  id         String         @id @default(cuid())
+  userId     String         @unique
+  name       String
+  title      String
+  isGroomer  Boolean        @default(false)
+  skills     GroomerSkill[]
+  colorIndex Int            @default(0)
+  active     Boolean        @default(true)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shifts   Shift[]
+  bookings Booking[] @relation("BookingGroomer")
+
+  @@index([isGroomer, active])
+  @@map("staff_profiles")
+}
+
+// ---------------------------------------------------------------------------
+// Dogs
+// ---------------------------------------------------------------------------
+
+model Dog {
+  id                   String    @id @default(cuid())
+  customerId           String
+  name                 String
+  breed                String
+  sizeGroup            SizeGroup
+  weightLb             Int
+  dateOfBirth          DateTime  @db.Date
+  sex                  Sex
+  isFixed              Boolean   @default(false)
+  photoUrl             String?
+  temperamentNotes     String?
+  feedingInstructions  String?
+  medications          String?
+  vetName              String?
+  vetPhone             String?
+  emergencyName        String?
+  emergencyPhone       String?
+  emergencyRelationship String?
+  /// Soft delete — incident history must outlive the dog's membership.
+  isActive             Boolean   @default(true)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+
+  customer      CustomerProfile @relation(fields: [customerId], references: [id])
+  vaccinations  Vaccination[]
+  bookings      Booking[]
+  waitlist      WaitlistEntry[]
+
+  @@index([customerId])
+  @@index([isActive])
+  @@map("dogs")
+}
+
+model Vaccination {
+  id          String          @id @default(cuid())
+  dogId       String
+  type        VaccinationType
+  /// Compared against the *service date*, never against today (§8.3).
+  expiresOn   DateTime        @db.Date
+  documentUrl String?
+  verifiedBy  String?
+  verifiedAt  DateTime?       @db.Timestamptz(3)
+
+  dog Dog @relation(fields: [dogId], references: [id], onDelete: Cascade)
+
+  @@index([dogId, type, expiresOn])
+  @@map("vaccinations")
+}
+
+// ---------------------------------------------------------------------------
+// Services & scheduling configuration
+// ---------------------------------------------------------------------------
+
+model Service {
+  id             String          @id @default(cuid())
+  name           String
+  category       ServiceCategory
+  description    String
+  /// Grooming only — minutes keyed by SizeGroup.
+  durationBySize Json?
+  /// Visit price, except for BOARDING where it is the price per night.
+  priceBySize    Json
+  requiresResource Boolean       @default(false)
+  /// Daycare only — credits one booking consumes (half day = 0.5).
+  creditCost     Decimal?        @db.Decimal(4, 2)
+  requiredSkill  GroomerSkill?
+  isActive       Boolean         @default(true)
+
+  bookings Booking[]
+  waitlist WaitlistEntry[]
+
+  @@index([category, isActive])
+  @@map("services")
+}
+
+model AddOn {
+  id          String @id @default(cuid())
+  name        String
+  price       Int
+  durationMin Int    @default(0)
+  isActive    Boolean @default(true)
+
+  bookings BookingAddOn[]
+
+  @@map("add_ons")
+}
+
+model BookingAddOn {
+  bookingId     String
+  addOnId       String
+  priceSnapshot Int
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  addOn   AddOn   @relation(fields: [addOnId], references: [id])
+
+  @@id([bookingId, addOnId])
+  @@map("booking_add_ons")
+}
+
+model CapacityRule {
+  id        String    @id @default(cuid())
+  /// 0 = Sunday … 6 = Saturday.
+  weekday   Int
+  sizeGroup SizeGroup
+  maxDogs   Int
+
+  @@unique([weekday, sizeGroup])
+  @@map("capacity_rules")
+}
+
+model BusinessHours {
+  weekday   Int     @id
+  openTime  String
+  closeTime String
+  isClosed  Boolean @default(false)
+
+  @@map("business_hours")
+}
+
+model Shift {
+  id        String @id @default(cuid())
+  staffId   String
+  weekday   Int
+  startTime String
+  endTime   String
+
+  staff StaffProfile @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, weekday])
+  @@map("shifts")
+}
+
+model Blackout {
+  id     String   @id @default(cuid())
+  date   DateTime @unique @db.Date
+  reason String
+
+  @@map("blackouts")
+}
+
+/// A boarding run or suite. Unlike daycare capacity — a bare count — kennels are
+/// discrete and assignable: staff need to know which run a dog is in.
+model Kennel {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  /// Largest dog the run comfortably takes.
+  sizeClass SizeGroup
+  notes     String?
+  isActive  Boolean   @default(true)
+
+  bookings Booking[] @relation("BookingKennel")
+
+  @@index([isActive, sizeClass])
+  @@map("kennels")
+}
+
+// ---------------------------------------------------------------------------
+// Bookings
+// ---------------------------------------------------------------------------
+
+model Booking {
+  id         String        @id @default(cuid())
+  type       BookingType
+  customerId String
+  dogId      String
+  serviceId  String
+  /// Grooming only.
+  groomerId  String?
+  /// Boarding only.
+  kennelId   String?
+  /// Boarding spans nights; daycare and grooming start and end the same day.
+  startsAt   DateTime      @db.Timestamptz(3)
+  endsAt     DateTime      @db.Timestamptz(3)
+  /// Denormalised shop-local day. Lets the daycare capacity count be a plain
+  /// indexed equality test instead of a timezone-sensitive range scan.
+  serviceDate DateTime     @db.Date
+  status     BookingStatus @default(CONFIRMED)
+  /// Price when booked — service prices change, history must not.
+  priceSnapshot Int
+  paymentSource PaymentSource
+  notes         String?
+  source        BookingSource @default(CUSTOMER_PORTAL)
+  /// Groups a repeating series. Unused for now; retrofitting hurts (§8.6).
+  recurrenceGroupId String?
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  customer   CustomerProfile @relation(fields: [customerId], references: [id])
+  dog        Dog             @relation(fields: [dogId], references: [id])
+  service    Service         @relation(fields: [serviceId], references: [id])
+  groomer    StaffProfile?   @relation("BookingGroomer", fields: [groomerId], references: [id])
+  kennel     Kennel?         @relation("BookingKennel", fields: [kennelId], references: [id])
+  addOns     BookingAddOn[]
+  attendance Attendance?
+  ledger     CreditLedgerEntry[]
+  invoiceLines InvoiceLine[]
+
+  @@index([serviceDate, type, status])
+  @@index([customerId, startsAt])
+  @@index([dogId, startsAt])
+  @@index([groomerId, startsAt])
+  @@index([kennelId, startsAt])
+  @@map("bookings")
+}
+
+model Attendance {
+  id           String    @id @default(cuid())
+  bookingId    String    @unique
+  checkedInAt  DateTime? @db.Timestamptz(3)
+  checkedInBy  String?
+  checkedOutAt DateTime? @db.Timestamptz(3)
+  checkedOutBy String?
+  area         String?
+  belongings   String?
+  moodNotes    String?
+  incidentFlag Boolean   @default(false)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("attendance")
+}
+
+model WaitlistEntry {
+  id          String         @id @default(cuid())
+  customerId  String
+  dogId       String
+  serviceId   String
+  desiredDate DateTime       @db.Date
+  status      WaitlistStatus @default(WAITING)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id])
+  dog      Dog             @relation(fields: [dogId], references: [id])
+  service  Service         @relation(fields: [serviceId], references: [id])
+
+  @@index([desiredDate, status])
+  @@map("waitlist_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Plans, credits and billing
+// ---------------------------------------------------------------------------
+
+model Plan {
+  id              String         @id @default(cuid())
+  name            String
+  description     String
+  interval        PlanInterval
+  price           Int
+  includedCredits Decimal        @db.Decimal(6, 2)
+  rolloverPolicy  RolloverPolicy @default(NONE)
+  rolloverCap     Decimal?       @db.Decimal(6, 2)
+  discountPct     Int            @default(0)
+  perks           String[]
+  isActive        Boolean        @default(true)
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  customerId           String
+  planId               String
+  stripeSubscriptionId String?            @unique
+  status               SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart   DateTime           @db.Timestamptz(3)
+  currentPeriodEnd     DateTime           @db.Timestamptz(3)
+  cancelAt             DateTime?          @db.Timestamptz(3)
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id])
+  plan     Plan            @relation(fields: [planId], references: [id])
+
+  @@index([customerId, status])
+  @@map("subscriptions")
+}
+
+model CreditPack {
+  id               String @id @default(cuid())
+  name             String
+  creditCount      Int
+  price            Int
+  expiresAfterDays Int
+  isActive         Boolean @default(true)
+
+  @@map("credit_packs")
+}
+
+/// Append-only. The balance is derived by replaying these into expiry-ordered
+/// lots — never stored (`domain/credits.ts`). A trigger blocks UPDATE and
+/// DELETE so the audit trail cannot be rewritten.
+model CreditLedgerEntry {
+  id         String            @id @default(cuid())
+  customerId String
+  /// Positive grants, negative consumption. Halves are legal (half days).
+  delta      Decimal           @db.Decimal(6, 2)
+  reason     CreditReason
+  sourceType CreditSourceType?
+  sourceId   String?
+  bookingId  String?
+  /// Null means the credit never expires.
+  expiresOn  DateTime?         @db.Date
+  note       String?
+  createdAt  DateTime          @default(now()) @db.Timestamptz(3)
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id])
+  booking  Booking?        @relation(fields: [bookingId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@map("credit_ledger_entries")
+}
+
+model Invoice {
+  id         String        @id @default(cuid())
+  customerId String
+  number     String        @unique
+  status     InvoiceStatus @default(OPEN)
+  subtotal   Int
+  tax        Int
+  total      Int
+  issuedAt   DateTime      @default(now()) @db.Timestamptz(3)
+  paidAt     DateTime?     @db.Timestamptz(3)
+
+  customer CustomerProfile @relation(fields: [customerId], references: [id])
+  lines    InvoiceLine[]
+  payments Payment[]
+
+  @@index([customerId, issuedAt])
+  @@index([status])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  description String
+  amount      Int
+  bookingId   String?
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  booking Booking? @relation(fields: [bookingId], references: [id])
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+model Payment {
+  id                    String        @id @default(cuid())
+  invoiceId             String
+  customerId            String
+  amount                Int
+  method                PaymentMethod
+  stripePaymentIntentId String?       @unique
+  status                PaymentStatus @default(SUCCEEDED)
+  cardLast4             String?
+  createdAt             DateTime      @default(now()) @db.Timestamptz(3)
+
+  invoice  Invoice         @relation(fields: [invoiceId], references: [id])
+  customer CustomerProfile @relation(fields: [customerId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@map("payments")
+}

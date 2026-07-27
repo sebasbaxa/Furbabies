@@ -11,7 +11,9 @@
  *     − slots in the past
  *   filtered by groomer skill
  *
- * Pure functions over domain types, so they lift to the server unchanged.
+ * This computes what to *offer*. It is not what guarantees correctness under
+ * concurrency — a database EXCLUDE constraint on (groomer, time range) does
+ * that, so two simultaneous bookings cannot both land.
  */
 
 import type {
@@ -24,16 +26,10 @@ import type {
   Service,
   Shift,
   StaffProfile,
-} from "@/lib/types";
-import {
-  addMinutes,
-  atTime,
-  toDateOnly,
-  toISO,
-  weekdayOf,
-} from "@/lib/domain/time";
-import { resolveServiceDuration } from "@/lib/domain/pricing";
-import { OCCUPYING_STATUSES } from "./daycare";
+} from "../types.js";
+import { addMinutes, atTime, toDateOnly, toISO, weekdayOf } from "../time.js";
+import { resolveServiceDuration } from "../domain/pricing.js";
+import { OCCUPYING_STATUSES } from "./daycare.js";
 
 /** Candidate start times are generated on this grid. */
 export const SLOT_STEP_MIN = 15;
@@ -101,10 +97,7 @@ export function getGroomingSlots(input: GroomingSlotsInput): GroomingSlot[] {
         start + durationMin * 60_000 <= window.end;
         start += SLOT_STEP_MIN * 60_000
       ) {
-        const candidate: Interval = {
-          start,
-          end: start + durationMin * 60_000,
-        };
+        const candidate: Interval = { start, end: start + durationMin * 60_000 };
 
         if (start <= now.getTime()) continue;
         if (busy.some((b) => overlaps(candidate, b))) continue;
@@ -149,7 +142,7 @@ function busyIntervalsFor(
     .filter(
       (b) =>
         b.type === "GROOMING" &&
-        b.resourceId === groomerId &&
+        b.groomerId === groomerId &&
         OCCUPYING_STATUSES.includes(b.status) &&
         toDateOnly(b.startsAt) === date,
     )

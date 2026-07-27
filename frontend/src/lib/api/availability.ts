@@ -1,10 +1,10 @@
 /**
  * Availability reads.
  *
- * Thin async wrappers over the pure engine in `src/lib/availability/*`. When the
- * backend lands these become network calls and the engine itself moves server
- * side untouched — including the locked capacity re-check that has to happen
- * inside the booking transaction (`docs/PLAN.md` §8.1).
+ * Thin async wrappers over the pure engines in `@furbabies/shared`. When the API
+ * is wired up these become network calls; the engines themselves already run
+ * server-side too, including inside the locked capacity re-check that has to
+ * happen in the booking transaction (`docs/PLAN.md` §8.1).
  */
 
 import type {
@@ -12,7 +12,7 @@ import type {
   DaycareAvailability,
   GroomingSlot,
   SizeGroup,
-} from "@/lib/types";
+} from "@furbabies/shared";
 import { store } from "@/lib/mock/store";
 import {
   addOns as addOnFixtures,
@@ -24,13 +24,11 @@ import {
   staff,
 } from "@/lib/mock/fixtures";
 import {
+  dedupeSlotsByTime,
   getDaycareAvailability as computeDaycare,
   getDaycareAvailabilityRange as computeDaycareRange,
-} from "@/lib/availability/daycare";
-import {
-  dedupeSlotsByTime,
   getGroomingSlots as computeGroomingSlots,
-} from "@/lib/availability/grooming";
+} from "@furbabies/shared";
 import { addDays } from "@/lib/domain/time";
 import { NotFoundError, respond } from "./_client";
 

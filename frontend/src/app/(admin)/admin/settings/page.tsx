@@ -17,10 +17,9 @@ import { ToneBadge } from "@/components/domain/status-badge";
 import { useApi } from "@/hooks/use-api";
 import { getShopConfig, listServices } from "@/lib/api/services";
 import { listShifts, listStaff } from "@/lib/api/staff";
-import { PLAY_GROUP_LABELS, PLAY_GROUP_OF } from "@/lib/availability/daycare";
-import { SIZE_LABELS } from "@/lib/domain/pricing";
+import { PLAY_GROUP_LABELS, PLAY_GROUP_OF, SIZE_LABELS } from "@furbabies/shared";
 import { formatDayShort, formatDuration, formatMoney } from "@/lib/domain/time";
-import type { SizeGroup, Weekday } from "@/lib/types";
+import type { SizeGroup, Weekday } from "@furbabies/shared";
 
 const WEEKDAY_NAMES = [
   "Sunday",

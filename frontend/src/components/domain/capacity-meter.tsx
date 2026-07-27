@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
-import { PLAY_GROUP_LABELS, PLAY_GROUP_OF } from "@/lib/availability/daycare";
-import type { DaycareAvailability } from "@/lib/types";
+import { PLAY_GROUP_LABELS, PLAY_GROUP_OF } from "@furbabies/shared";
+import type { DaycareAvailability } from "@furbabies/shared";
 
 /**
  * How full a play group is. The colour shifts as it fills, so a glance at the

@@ -18,7 +18,7 @@ import {
 import { useApi } from "@/hooks/use-api";
 import { cancelBooking, listBookingDetails } from "@/lib/api/bookings";
 import { DEMO_CUSTOMER_ID } from "@/lib/api/customers";
-import { evaluateCancellation } from "@/lib/domain/policy";
+import { evaluateCancellation } from "@furbabies/shared";
 import {
   addDays,
   formatDayWithRelative,
@@ -26,7 +26,7 @@ import {
   formatTime,
   todayDateOnly,
 } from "@/lib/domain/time";
-import type { BookingDetail } from "@/lib/types";
+import type { BookingDetail } from "@furbabies/shared";
 
 export default function CustomerBookingsPage() {
   const customerId = DEMO_CUSTOMER_ID;

@@ -2,10 +2,13 @@
  * Pricing and duration resolution.
  *
  * Both are functions of (service × dog size) — a doodle full groom is neither
- * the same price nor the same length as a beagle bath (`docs/PLAN.md` §2).
+ * the same price nor the same length as a beagle bath (`docs/PLAN.md` §2), and
+ * a giant dog needs a bigger run.
  */
 
-import type { AddOn, Cents, Dog, Plan, Service, SizeGroup } from "@/lib/types";
+import type { AddOn, Cents, Dog, Plan, Service, SizeGroup } from "../types.js";
+import { nightsBetween } from "../time.js";
+import type { DateOnly } from "../types.js";
 
 /** Default grooming duration if a service somehow has no size table. */
 const FALLBACK_DURATION_MIN = 60;
@@ -24,6 +27,13 @@ export const SIZE_WEIGHT_HINTS: Record<SizeGroup, string> = {
   GIANT: "over 85 lb",
 };
 
+/** Ascending, so a dog can be matched against runs at least its own size. */
+export const SIZE_ORDER: SizeGroup[] = ["SMALL", "MEDIUM", "LARGE", "GIANT"];
+
+export function sizeRank(size: SizeGroup): number {
+  return SIZE_ORDER.indexOf(size);
+}
+
 export function sizeGroupForWeight(weightLb: number): SizeGroup {
   if (weightLb < 20) return "SMALL";
   if (weightLb < 45) return "MEDIUM";
@@ -31,6 +41,10 @@ export function sizeGroupForWeight(weightLb: number): SizeGroup {
   return "GIANT";
 }
 
+/**
+ * For daycare and grooming this is the price of the visit. For boarding it is
+ * the price of **one night** — see `Service.priceBySize`.
+ */
 export function resolveServicePrice(service: Service, dog: Dog): Cents {
   return service.priceBySize[dog.sizeGroup];
 }
@@ -52,6 +66,8 @@ export interface PriceBreakdown {
   discount: Cents;
   tax: Cents;
   total: Cents;
+  /** Boarding only. */
+  nights?: number;
   lines: { label: string; amount: Cents }[];
 }
 
@@ -63,10 +79,16 @@ export function calculateBookingTotal(opts: {
   dog: Dog;
   addOns?: AddOn[];
   plan?: Plan;
+  /** Required for boarding: the stay being priced. */
+  stay?: { checkIn: DateOnly; checkOut: DateOnly };
 }): PriceBreakdown {
-  const { service, dog, addOns = [], plan } = opts;
+  const { service, dog, addOns = [], plan, stay } = opts;
 
-  const servicePrice = resolveServicePrice(service, dog);
+  const unitPrice = resolveServicePrice(service, dog);
+  const isBoarding = service.category === "BOARDING";
+  const nights = isBoarding && stay ? nightsBetween(stay.checkIn, stay.checkOut) : undefined;
+
+  const servicePrice = isBoarding ? unitPrice * (nights ?? 0) : unitPrice;
   const addOnTotal = addOns.reduce((sum, a) => sum + a.price, 0);
   const subtotal = servicePrice + addOnTotal;
 
@@ -77,8 +99,14 @@ export function calculateBookingTotal(opts: {
   const tax = Math.round(taxable * TAX_RATE);
   const total = taxable + tax;
 
+  const sizeLabel = SIZE_LABELS[dog.sizeGroup].toLowerCase();
   const lines: { label: string; amount: Cents }[] = [
-    { label: `${service.name} (${SIZE_LABELS[dog.sizeGroup].toLowerCase()})`, amount: servicePrice },
+    {
+      label: isBoarding
+        ? `${service.name} — ${nights} ${nights === 1 ? "night" : "nights"} (${sizeLabel})`
+        : `${service.name} (${sizeLabel})`,
+      amount: servicePrice,
+    },
     ...addOns.map((a) => ({ label: a.name, amount: a.price })),
   ];
   if (discount > 0) {
@@ -86,5 +114,5 @@ export function calculateBookingTotal(opts: {
   }
   lines.push({ label: "Tax", amount: tax });
 
-  return { servicePrice, addOnTotal, subtotal, discount, tax, total, lines };
+  return { servicePrice, addOnTotal, subtotal, discount, tax, total, nights, lines };
 }

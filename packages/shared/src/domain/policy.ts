@@ -5,12 +5,14 @@
  * `docs/PLAN.md` §8.4. In the real system these become shop settings.
  */
 
-import type { Booking, Cents, ISODateTime, TimeOnly } from "@/lib/types";
-import { atTime, toDateOnly } from "./time";
+import type { Booking, BookingStatus, Cents, ISODateTime, TimeOnly } from "../types.js";
+import { atTime, parseInstant, toDateOnly } from "../time.js";
 
 export const POLICY = {
   /** Cancel at least this far ahead to get the credit back. */
   cancellationWindowHours: 24,
+  /** Boarding books out further and is harder to refill — a longer window. */
+  boardingCancellationWindowHours: 72,
   /** Grace period after closing before late fees start. */
   latePickupGraceMin: 10,
   /** Charged per started 15-minute block past the grace period. */
@@ -18,42 +20,54 @@ export const POLICY = {
   latePickupBlockMin: 15,
 } as const;
 
+/** Statuses past the point of cancelling. */
+const TERMINAL_STATUSES: BookingStatus[] = [
+  "CHECKED_IN",
+  "CHECKED_OUT",
+  "COMPLETED",
+  "CANCELLED",
+  "NO_SHOW",
+];
+
 export interface CancellationOutcome {
   allowed: boolean;
   /** Whether the consumed credit (or payment) comes back. */
   refundCredit: boolean;
   hoursUntilStart: number;
+  windowHours: number;
   reason: string;
+}
+
+export function cancellationWindowFor(booking: Booking): number {
+  return booking.type === "BOARDING"
+    ? POLICY.boardingCancellationWindowHours
+    : POLICY.cancellationWindowHours;
 }
 
 export function evaluateCancellation(
   booking: Booking,
   now: Date = new Date(),
 ): CancellationOutcome {
-  const start = new Date(booking.startsAt).getTime();
+  const start = parseInstant(booking.startsAt).getTime();
   const hoursUntilStart = (start - now.getTime()) / 3_600_000;
+  const windowHours = cancellationWindowFor(booking);
 
-  const terminal: Booking["status"][] = [
-    "CHECKED_IN",
-    "CHECKED_OUT",
-    "COMPLETED",
-    "CANCELLED",
-    "NO_SHOW",
-  ];
-  if (terminal.includes(booking.status)) {
+  if (TERMINAL_STATUSES.includes(booking.status)) {
     return {
       allowed: false,
       refundCredit: false,
       hoursUntilStart,
+      windowHours,
       reason: "This booking can no longer be cancelled.",
     };
   }
 
-  if (hoursUntilStart >= POLICY.cancellationWindowHours) {
+  if (hoursUntilStart >= windowHours) {
     return {
       allowed: true,
       refundCredit: true,
       hoursUntilStart,
+      windowHours,
       reason: "Free cancellation — your credit will be returned.",
     };
   }
@@ -62,7 +76,8 @@ export function evaluateCancellation(
     allowed: true,
     refundCredit: false,
     hoursUntilStart,
-    reason: `Inside the ${POLICY.cancellationWindowHours}-hour window — the credit will be forfeited.`,
+    windowHours,
+    reason: `Inside the ${windowHours}-hour window — the credit will be forfeited.`,
   };
 }
 
@@ -77,7 +92,7 @@ export function calculateLateFee(
   checkedOutAt: ISODateTime,
   closeTime: TimeOnly,
 ): LateFeeResult {
-  const out = new Date(checkedOutAt);
+  const out = parseInstant(checkedOutAt);
   const close = atTime(toDateOnly(out), closeTime);
 
   const minutesLate = Math.max(

@@ -28,8 +28,7 @@ import {
 } from "@/lib/api/bookings";
 import { ACTING_STAFF_NAME } from "@/lib/api/staff";
 import { closingTimeFor } from "@/lib/mock/fixtures";
-import { checkDogCompliance } from "@/lib/domain/vaccinations";
-import { calculateLateFee } from "@/lib/domain/policy";
+import { calculateLateFee, checkDogCompliance } from "@furbabies/shared";
 import {
   formatDayLong,
   formatElapsed,
@@ -37,7 +36,7 @@ import {
   formatTime,
   todayDateOnly,
 } from "@/lib/domain/time";
-import type { BookingDetail } from "@/lib/types";
+import type { BookingDetail } from "@furbabies/shared";
 
 export default function TodayBoardPage() {
   const today = todayDateOnly();

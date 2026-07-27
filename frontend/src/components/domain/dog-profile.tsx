@@ -20,8 +20,8 @@ import { dogAgeLabel } from "./dog-card";
 import { useApi } from "@/hooks/use-api";
 import { getDog } from "@/lib/api/dogs";
 import { listBookingDetails } from "@/lib/api/bookings";
-import { checkDogCompliance, VACCINATION_LABELS } from "@/lib/domain/vaccinations";
-import { SIZE_LABELS } from "@/lib/domain/pricing";
+import { checkDogCompliance, VACCINATION_LABELS } from "@furbabies/shared";
+import { SIZE_LABELS } from "@furbabies/shared";
 import { formatDayShort, formatRelativeDay, todayDateOnly } from "@/lib/domain/time";
 
 /**

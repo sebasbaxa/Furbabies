@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ToneBadge } from "./status-badge";
-import { formatCredits } from "@/lib/domain/credits";
+import { formatCredits } from "@furbabies/shared";
 import { formatDayWithRelative } from "@/lib/domain/time";
 import type { CreditSummary } from "@/lib/api/billing";
 

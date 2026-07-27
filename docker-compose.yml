@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: furbabies-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: furbabies
+      POSTGRES_PASSWORD: furbabies
+      POSTGRES_DB: furbabies
+    ports:
+      - "5432:5432"
+    volumes:
+      - furbabies-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Migrations run straight after `db:up`, so wait for real readiness
+      # rather than for the container merely existing.
+      test: ["CMD-SHELL", "pg_isready -U furbabies -d furbabies"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  furbabies-pgdata:

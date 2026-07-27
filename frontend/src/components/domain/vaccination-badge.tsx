@@ -4,8 +4,8 @@ import {
   overallVaccinationStatus,
   vaccinationStatusLabel,
   type VaccinationStatus,
-} from "@/lib/domain/vaccinations";
-import type { DateOnly, Dog } from "@/lib/types";
+} from "@furbabies/shared";
+import type { DateOnly, Dog } from "@furbabies/shared";
 
 const STATUS_STYLE: Record<
   VaccinationStatus,

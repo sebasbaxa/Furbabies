@@ -1,7 +1,7 @@
-import type { CustomerProfile, Dog, Plan, Subscription } from "@/lib/types";
+import type { CustomerProfile, Dog, Plan, Subscription } from "@furbabies/shared";
 import { store } from "@/lib/mock/store";
 import { plans as planFixtures, DEMO_CUSTOMER_ID } from "@/lib/mock/fixtures";
-import { creditBalance } from "@/lib/domain/credits";
+import { creditBalance } from "@furbabies/shared";
 import { NotFoundError, respond } from "./_client";
 
 export { DEMO_CUSTOMER_ID };

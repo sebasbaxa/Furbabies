@@ -1,4 +1,4 @@
-import type { Shift, StaffProfile } from "@/lib/types";
+import type { Shift, StaffProfile } from "@furbabies/shared";
 import { shifts as shiftFixtures, staff as staffFixtures } from "@/lib/mock/fixtures";
 import { NotFoundError, respond } from "./_client";
 

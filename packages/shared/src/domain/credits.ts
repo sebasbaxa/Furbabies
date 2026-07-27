@@ -5,12 +5,12 @@
  * append-only and the balance is *derived*. That gives a free audit trail and
  * stays correct under concurrent bookings.
  *
- * Deriving it is slightly more than `sum(delta)`, because credits expire. Naive
- * summation goes wrong the moment a grant lapses: a +10 grant that expires on
- * Jan 31 with a -3 consumption against it would leave a balance of -3 in
- * February if you simply dropped the expired row. So we reconstruct **lots**:
- * each grant is a bucket, consumptions drain buckets soonest-expiry-first, and
- * the balance is the undrained remainder of buckets that are still live.
+ * Deriving it is more than `sum(delta)`, because credits expire. Naive summation
+ * goes wrong the moment a grant lapses: a +10 grant expiring Jan 31 with a -3
+ * consumption against it would leave a balance of -3 in February if you simply
+ * dropped the expired row. So we reconstruct **lots**: each grant is a bucket,
+ * consumptions drain buckets soonest-expiry-first, and the balance is the
+ * undrained remainder of buckets that are still live.
  */
 
 import type {
@@ -19,8 +19,8 @@ import type {
   DateOnly,
   PaymentSource,
   Plan,
-} from "@/lib/types";
-import { addDays, todayDateOnly } from "./time";
+} from "../types.js";
+import { addDays, todayDateOnly } from "../time.js";
 
 export interface CreditLot {
   entryId: string;
@@ -46,7 +46,7 @@ const bySoonestExpiry = (a: CreditLot, b: CreditLot) => {
 /**
  * Replay the ledger into lots. Consumptions are applied in chronological order
  * against whichever grants were live at that moment, soonest-expiring first —
- * the same ordering the real booking flow uses so history reconstructs exactly.
+ * the same ordering the booking flow uses, so history reconstructs exactly.
  */
 export function buildCreditLots(entries: CreditLedgerEntry[]): CreditLot[] {
   const lots: CreditLot[] = entries
@@ -113,16 +113,13 @@ export function creditBalanceBySource(
   asOf: DateOnly = todayDateOnly(),
 ): { subscription: number; pack: number; other: number } {
   const lots = liveLots(entries, asOf);
+  const sum = (predicate: (l: CreditLot) => boolean) =>
+    lots.filter(predicate).reduce((s, l) => s + l.remaining, 0);
+
   return {
-    subscription: lots
-      .filter((l) => l.sourceType === "SUBSCRIPTION")
-      .reduce((s, l) => s + l.remaining, 0),
-    pack: lots
-      .filter((l) => l.sourceType === "PACK")
-      .reduce((s, l) => s + l.remaining, 0),
-    other: lots
-      .filter((l) => l.sourceType !== "SUBSCRIPTION" && l.sourceType !== "PACK")
-      .reduce((s, l) => s + l.remaining, 0),
+    subscription: sum((l) => l.sourceType === "SUBSCRIPTION"),
+    pack: sum((l) => l.sourceType === "PACK"),
+    other: sum((l) => l.sourceType !== "SUBSCRIPTION" && l.sourceType !== "PACK"),
   };
 }
 
@@ -159,12 +156,12 @@ export interface PaymentResolution {
  * Decide how a booking gets paid, in the order fixed by `docs/PLAN.md` §4:
  * subscription credits → pack credits → card.
  *
- * Grooming is never covered by credits (credits are a daycare currency) but does
- * take the plan's discount.
+ * Grooming and boarding are never covered by credits — credits are a daycare
+ * currency — but both take the plan's discount.
  */
 export function resolvePaymentSource(opts: {
   entries: CreditLedgerEntry[];
-  /** Credits the service consumes; undefined/0 for grooming. */
+  /** Credits the service consumes; undefined/0 for grooming and boarding. */
   creditCost?: number;
   price: Cents;
   plan?: Plan;

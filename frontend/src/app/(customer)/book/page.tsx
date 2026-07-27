@@ -33,9 +33,12 @@ import {
   getGroomingSlots,
 } from "@/lib/api/availability";
 import { createBooking } from "@/lib/api/bookings";
-import { checkDogCompliance } from "@/lib/domain/vaccinations";
-import { calculateBookingTotal, resolveServiceDuration } from "@/lib/domain/pricing";
-import { resolvePaymentSource } from "@/lib/domain/credits";
+import {
+  calculateBookingTotal,
+  checkDogCompliance,
+  resolvePaymentSource,
+  resolveServiceDuration,
+} from "@furbabies/shared";
 import {
   addDays,
   atTime,
@@ -49,7 +52,7 @@ import {
   todayDateOnly,
 } from "@/lib/domain/time";
 import { cn } from "@/lib/utils";
-import type { AddOn, Dog, GroomingSlot, Service } from "@/lib/types";
+import type { AddOn, Dog, GroomingSlot, Service } from "@furbabies/shared";
 
 /** How far ahead customers can book. */
 const BOOKING_WINDOW_DAYS = 21;
@@ -156,7 +159,7 @@ export default function BookPage() {
         customerId,
         dogId: dog.id,
         serviceId: service.id,
-        resourceId: slot?.groomerId,
+        groomerId: slot?.groomerId,
         startsAt,
         endsAt,
         priceSnapshot: breakdown.subtotal,
@@ -643,9 +646,9 @@ function ReviewStep({
   date: string;
   slot?: GroomingSlot;
   addOns: AddOn[];
-  plan?: import("@/lib/types").Plan;
+  plan?: import("@furbabies/shared").Plan;
   hasCardOnFile: boolean;
-  ledgerEntries: import("@/lib/types").CreditLedgerEntry[];
+  ledgerEntries: import("@furbabies/shared").CreditLedgerEntry[];
   compliance?: ReturnType<typeof checkDogCompliance>;
   submitting: boolean;
   onConfirm: () => void;

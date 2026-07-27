@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { Dog, SizeGroup } from "@/lib/types";
+import type { Dog, SizeGroup } from "@furbabies/shared";
 
 /**
  * Initials rather than photos. Real dog photos would need network fetches the

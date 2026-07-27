@@ -28,7 +28,7 @@ import {
   listCreditPacks,
   listInvoices,
 } from "@/lib/api/billing";
-import { CREDIT_REASON_LABELS } from "@/lib/domain/credits";
+import { CREDIT_REASON_LABELS } from "@furbabies/shared";
 import { formatDayShort, formatMoney } from "@/lib/domain/time";
 import { cn } from "@/lib/utils";
 
