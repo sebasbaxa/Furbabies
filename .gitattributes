@@ -13,5 +13,7 @@
 *.woff2 binary
 *.pdf binary
 
-# Generated; collapse it in diffs and reviews.
-package-lock.json -diff linguist-generated
+# Collapse the lockfile in GitHub's PR view. Deliberately not `-diff`: that
+# would make git treat it as binary locally too, hiding exactly the dependency
+# changes worth auditing.
+package-lock.json linguist-generated=true
